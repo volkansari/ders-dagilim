@@ -1,7 +1,6 @@
 # DağıtMatik 2 — Ders Dağıtım Programı (Rust + Google OR-Tools)
 
-DağıtMatik'in (özgün C# / WinForms sürümü: Murat AKAR) Rust ile baştan yazılmış
-sürümüdür. Eski "Kör Dağıtım", "Akıllı (İyileştirmeli) Dağıtım" ve
+Eski "Kör Dağıtım", "Akıllı (İyileştirmeli) Dağıtım" ve
 "Havuzlu Tarama" algoritmaları tamamen kaldırılmış; ders dağıtımı artık
 **Google OR-Tools CP-SAT** kısıt çözücüsüyle yapılmaktadır.
 
