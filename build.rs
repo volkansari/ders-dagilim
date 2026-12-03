@@ -101,6 +101,7 @@ fn main() {
     } else if msvc {
         // Windows arşivinde OR-Tools ve tüm bağımlılıkları ayrı statik .lib
         // dosyaları olarak gelir; gerekenleri bağlayıcı kendisi seçer.
+        let mut kutuphaneler = Vec::new();
         for d in &dizinler {
             if let Ok(okuyucu) = std::fs::read_dir(d) {
                 for g in okuyucu.flatten() {
@@ -113,8 +114,19 @@ fn main() {
                     if dislanan.iter().any(|x| ad.contains(x)) {
                         continue;
                     }
-                    println!("cargo:rustc-link-lib=static={ad}");
+                    kutuphaneler.push(ad);
                 }
+            }
+        }
+        kutuphaneler.sort();
+        for ad in &kutuphaneler {
+            println!("cargo:rustc-link-lib=static={ad}");
+        }
+        // Bu iki arşiv başka statik kütüphanelerden de kullanıldığı için
+        // MSVC'nin tek geçişli aramasında sona yeniden eklenir.
+        for ad in ["absl_hash", "absl_raw_hash_set"] {
+            if kutuphaneler.iter().any(|k| k == ad) {
+                println!("cargo:rustc-link-lib=static={ad}");
             }
         }
     } else {
