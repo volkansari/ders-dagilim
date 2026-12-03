@@ -1,21 +1,20 @@
-# DağıtMatik 2 — Ders Dağıtım Programı (Rust + Google OR-Tools)
+# Ders Dağılım v2
 
-Eski "Kör Dağıtım", "Akıllı (İyileştirmeli) Dağıtım" ve
-"Havuzlu Tarama" algoritmaları tamamen kaldırılmış; ders dağıtımı artık
-**Google OR-Tools CP-SAT** kısıt çözücüsüyle yapılmaktadır.
+Ders Dağılım v2, ders programlarını **Google OR-Tools CP-SAT** kısıt çözücüsüyle
+oluşturan bir Rust masaüstü uygulamasıdır.
 
-## Neler değişti?
+## Özellikler
 
-| | Özgün sürüm (C#) | Bu sürüm (Rust) |
-|---|---|---|
-| Dil / arayüz | C# WinForms (yalnız Windows) | Rust + egui (Windows, Linux, macOS) |
-| Dağıtım | Elle yazılmış sezgisel aramalar | Google OR-Tools CP-SAT |
-| Sonuç kalitesi | Rastgele; yerleşmeyen ders kalabilir | Önce tüm dersleri yerleştirmeyi dener, olmazsa en çok saati yerleştirir; ardından boş saatleri azaltır |
-| Durdurma | Var | Var (o ana kadarki en iyi çözüm uygulanır) |
-| Program iyileştirme | Var | Var (mevcut yerleşim ipucu olarak; istenirse yerleşmiş dersler sabitlenir) |
-| Dosya biçimi | `.dprg` | **Aynı `.dprg`** — eski dosyalar açılır, yenileri eski programda açılır |
-| El programları | Yazıcı önizlemesi | Yazdırılabilir A4 HTML (tarayıcıdan yazdır / PDF) |
-| Komut satırı | Yok | `dagitmatik-cli` |
+| Özellik | Açıklama |
+|---|---|
+| Dil / arayüz | Rust + egui (Windows, Linux, macOS) |
+| Dağıtım | Google OR-Tools CP-SAT |
+| Sonuç kalitesi | Önce tüm dersleri yerleştirmeyi dener, olmazsa en çok saati yerleştirir; ardından boş saatleri azaltır |
+| Durdurma | Durdurulduğunda o ana kadarki en iyi çözüm uygulanır |
+| Program iyileştirme | Mevcut yerleşim ipucu olarak kullanılabilir; istenirse yerleşmiş dersler sabitlenir |
+| Dosya biçimi | `.dprg` |
+| El programları | Yazdırılabilir A4 HTML (tarayıcıdan yazdır / PDF) |
+| Komut satırı | `dagitmatik-cli` |
 
 Korunan kurallar:
 
@@ -153,7 +152,7 @@ Belirli bir paket sürümü indirilemiyorsa bir önceki sürüme sabitlenebilir:
 dagitmatik [dosya.dprg]
 ```
 
-Menüler özgün programla aynıdır: **Dosya**, **Bilgiler** (Genel Bilgiler, Dersler,
+Menüler: **Dosya**, **Bilgiler** (Genel Bilgiler, Dersler,
 Öğretmenler, Derslikler, Sınıflar), **Tanımlı Dersler**, **Ders Dağıtımı**
 (Yeni Dağıtım Yap, Programı İyileştir), **Ders Programı** (Önizleme), **Raporlar**
 (El Programları), **Yardım**. Denemek için *Dosya → Örnek Programı Yükle*.
@@ -183,7 +182,7 @@ src/
   lib.rs
   kosul.rs                gün × saat uygunluk tablosu
   model.rs                veri modeli, çakışma ve yerleşim denetimi
-  dosya.rs                .dprg okuma/yazma (gzip + UTF-16LE XML, özgün biçim)
+  dosya.rs                .dprg okuma/yazma (gzip + UTF-16LE XML)
   kontrol.rs              dağıtım öncesi kontroller, olasılık sayımı
   cozucu/mod.rs           CP-SAT modeli ve aşamalı çözüm
   cozucu/kurucu.rs        küçük CP-SAT model kurucusu
