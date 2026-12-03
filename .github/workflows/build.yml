@@ -71,8 +71,15 @@ jobs:
       - name: Build
         run: cargo build --release --target ${{ matrix.target }}
 
+      - name: Bundle Windows runtime libraries
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Copy-Item "$env:ORTOOLS_PREFIX\bin\*.dll" "target/${{ matrix.target }}/release/"
+
       - uses: actions/upload-artifact@v4
         with:
           name: dersdagilim-${{ matrix.target }}
-          path: target/${{ matrix.target }}/release/dersdagilim*
+          path: |
+            target/${{ matrix.target }}/release/dersdagilim*
+            target/${{ matrix.target }}/release/*.dll
           if-no-files-found: error

@@ -107,10 +107,10 @@ cargo test --release
 * **Linux / macOS:** test edilmiştir (Ubuntu 24.04). Çalıştırılabilir dosyaya OR-Tools
   kütüphanelerinin yolu (RPATH) gömülür; başka bir bilgisayara taşırken OR-Tools'un
   `lib` klasörünü de aynı yola koyun ya da `LD_LIBRARY_PATH` / `DYLD_LIBRARY_PATH` ayarlayın.
-* **Windows:** bağlama adımları `build.rs` içinde hazırdır (OR-Tools `lib` klasöründeki
-  statik `.lib` dosyalarının tümü bağlanır) ancak **Windows'ta denenmemiştir**. Bağlayıcı
-  hatası alırsanız bağlanacak kütüphaneleri elle verebilirsiniz:
-  `set ORTOOLS_LINK_LIBS=ortools,libprotobuf,...`
+* **Windows x64:** GitHub Actions üzerinde OR-Tools 9.15 ile derlenir. Bu sürümün
+  Abseil DLL bağlantısı `build.rs` tarafından otomatik algılanır. Uygulamayı çalıştırmak
+  için OR-Tools arşivindeki `bin\*.dll` dosyaları çalıştırılabilir dosyanın yanında olmalı
+  veya PATH'e eklenmelidir; Windows artifact'ı bu DLL'leri içerir.
 * GitHub Actions, Windows x64, Linux x64, macOS Intel (x86_64) ve macOS Apple Silicon
   (arm64) için derleme yapar ve çalıştırılabilir dosyaları iş akışı artifact'ı olarak sunar.
 * **32-bit derleme desteklenmez:** Google OR-Tools'un bu projede kullanılan C++ dağıtımlarında

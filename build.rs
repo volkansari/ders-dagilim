@@ -83,6 +83,12 @@ fn main() {
             .flag("/utf-8")
             .define("NOMINMAX", None)
             .define("_USE_MATH_DEFINES", None);
+        if lib_dizinleri(&onek)
+            .iter()
+            .any(|d| d.join("abseil_dll.lib").exists())
+        {
+            derleyici.define("ABSL_CONSUME_DLL", None);
+        }
     } else {
         derleyici.flag("-std=c++17").flag("-fwrapv");
     }
@@ -121,13 +127,6 @@ fn main() {
         kutuphaneler.sort();
         for ad in &kutuphaneler {
             println!("cargo:rustc-link-lib=static={ad}");
-        }
-        // Bu iki arşiv başka statik kütüphanelerden de kullanıldığı için
-        // MSVC'nin tek geçişli aramasında sona yeniden eklenir.
-        for ad in ["absl_hash", "absl_raw_hash_set"] {
-            if kutuphaneler.iter().any(|k| k == ad) {
-                println!("cargo:rustc-link-lib=static={ad}");
-            }
         }
     } else {
         println!("cargo:rustc-link-lib=dylib=ortools");
