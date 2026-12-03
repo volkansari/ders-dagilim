@@ -14,7 +14,7 @@ oluşturan bir Rust masaüstü uygulamasıdır.
 | Program iyileştirme | Mevcut yerleşim ipucu olarak kullanılabilir; istenirse yerleşmiş dersler sabitlenir |
 | Dosya biçimi | `.dprg` |
 | El programları | Yazdırılabilir A4 HTML (tarayıcıdan yazdır / PDF) |
-| Komut satırı | `dagitmatik-cli` |
+| Komut satırı | `dersdagilim-cli` |
 
 Korunan kurallar:
 
@@ -87,8 +87,8 @@ cargo build --release
 
 Çıktılar `target/release/` altındadır:
 
-* `dagitmatik` — masaüstü uygulaması
-* `dagitmatik-cli` — komut satırı aracı
+* `dersdagilim` — masaüstü uygulaması
+* `dersdagilim-cli` — komut satırı aracı
 
 Yalnızca komut satırı aracı (arayüz kütüphaneleri olmadan, ör. sunucu için):
 
@@ -149,7 +149,7 @@ Belirli bir paket sürümü indirilemiyorsa bir önceki sürüme sabitlenebilir:
 ### Masaüstü
 
 ```bash
-dagitmatik [dosya.dprg]
+dersdagilim [dosya.dprg]
 ```
 
 Menüler: **Dosya**, **Bilgiler** (Genel Bilgiler, Dersler,
@@ -162,12 +162,12 @@ Kısayollar: `Ctrl+S` kaydet, `Ctrl+O` aç.
 ### Komut satırı
 
 ```bash
-dagitmatik-cli ornek okul.dprg --sinif 12          # örnek okul üret
-dagitmatik-cli kontrol okul.dprg                   # dağıtım öncesi kontroller
-dagitmatik-cli dagit okul.dprg --sure 120          # dağıt ve aynı dosyaya kaydet
-dagitmatik-cli dagit okul.dprg -o yeni.dprg --sifirdan --sure 300 --ogretmen-ceza 2
-dagitmatik-cli dagit okul.dprg --sabitle           # yalnızca yerleşmemişleri yerleştir
-dagitmatik-cli rapor okul.dprg el_programlari.html # tüm el programları
+dersdagilim-cli ornek okul.dprg --sinif 12          # örnek okul üret
+dersdagilim-cli kontrol okul.dprg                   # dağıtım öncesi kontroller
+dersdagilim-cli dagit okul.dprg --sure 120          # dağıt ve aynı dosyaya kaydet
+dersdagilim-cli dagit okul.dprg -o yeni.dprg --sifirdan --sure 300 --ogretmen-ceza 2
+dersdagilim-cli dagit okul.dprg --sabitle           # yalnızca yerleşmemişleri yerleştir
+dersdagilim-cli rapor okul.dprg el_programlari.html # tüm el programları
 ```
 
 `--is N` paralel arama işçisi sayısıdır (varsayılan: çekirdek sayısı, en az 8).
@@ -191,7 +191,7 @@ src/
   rapor.rs                çizelgeler ve yazdırılabilir HTML el programları
   ornek.rs                örnek okul üreteci
   main.rs, gui/           masaüstü arayüzü (egui/eframe)
-  bin/dagitmatik-cli.rs   komut satırı aracı
+  bin/dersdagilim-cli.rs   komut satırı aracı
 ```
 
 Model Rust'ta kurulur ve protobuf olarak OR-Tools'a gönderilir; C++ tarafında
