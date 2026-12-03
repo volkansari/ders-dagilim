@@ -8,6 +8,7 @@ mod dagitim;
 mod dersler;
 mod elle;
 mod raporlar;
+mod web_bridge;
 
 use std::path::PathBuf;
 
@@ -22,6 +23,7 @@ pub use dagitim::DagitimDurumu;
 pub use dersler::{AnalizDurumu, TanimlamaDurumu, TanimliListeDurumu};
 pub use elle::ElleDurumu;
 pub use raporlar::{ElProgramiDurumu, OnizlemeDurumu};
+use web_bridge::WebBridge;
 
 pub const YESIL: Color32 = Color32::from_rgb(46, 160, 67);
 pub const KIRMIZI: Color32 = Color32::from_rgb(207, 34, 46);
@@ -68,6 +70,8 @@ pub struct Uygulama {
     pub elle: Option<ElleDurumu>,
     pub onizleme: Option<OnizlemeDurumu>,
     pub el_programi: Option<ElProgramiDurumu>,
+    web_bridge: Option<WebBridge>,
+    web_bridge_penceresi: bool,
     hakkinda: bool,
     /// Alt pencerelerin taşabileceği alan (menü ve durum çubuğu hariç).
     alan: Option<Rect>,
@@ -347,6 +351,11 @@ impl Uygulama {
                     self.el_programi = Some(ElProgramiDurumu::default());
                 }
             });
+            ui.menu_button("Bağlantı", |ui| {
+                if ui.button("Web Köprüsü").clicked() {
+                    self.web_bridge_penceresi = true;
+                }
+            });
             ui.menu_button("Yardım", |ui| {
                 if ui.button("Hakkında").clicked() {
                     self.hakkinda = true;
@@ -503,6 +512,91 @@ impl Uygulama {
         }
     }
 
+    fn web_bridge_guncelle(&mut self) {
+        let Some(bridge) = &mut self.web_bridge else { return };
+        if !bridge.calisiyor() || !bridge.senkronizasyon() {
+            return;
+        }
+        if let Some(program) = &self.program {
+            if let Ok(bytes) = dosya::bayta_yaz(program) {
+                bridge.program_guncelle(bytes);
+            }
+        }
+    }
+
+    fn web_bridge_penceresi(&mut self, ctx: &egui::Context) {
+        let (calisiyor, kod, eslestirildi, senkronizasyon, bekleyen) =
+            if let Some(bridge) = &self.web_bridge {
+                (bridge.calisiyor(), bridge.eslestirme_kodu(), bridge.eslestirildi_mi(),
+                 bridge.senkronizasyon(), bridge.bekleyen_import())
+            } else {
+                (false, String::new(), false, false, None)
+            };
+        let mut acik = self.web_bridge_penceresi;
+        pencere(self.alan, "Web Köprüsü").open(&mut acik).resizable(false).collapsible(false).show(ctx, |ui| {
+            ui.label("Sadece bu bilgisayardaki tarayıcıya açılan yerel köprü.");
+            ui.weak("Internet üzerinden veri aktarımı yapılmaz.");
+            ui.horizontal(|ui| {
+                if !calisiyor && ui.button("Köprüyü Başlat").clicked() {
+                    match WebBridge::baslat() {
+                        Ok(bridge) => self.web_bridge = Some(bridge),
+                        Err(hata) => self.mesaj("Web Köprüsü", hata),
+                    }
+                }
+                if calisiyor && ui.button("Köprüyü Durdur").clicked() {
+                    if let Some(bridge) = &mut self.web_bridge { bridge.durdur(); }
+                }
+            });
+            if calisiyor {
+                ui.add_space(8.0);
+                ui.label(format!("Eşleştirme kodu: {kod}"));
+                ui.label("Adres: http://127.0.0.1:41731/");
+                if ui.link("Tarayıcıda Aç").clicked() {
+                    let _ = opener::open_browser("http://127.0.0.1:41731/");
+                }
+                ui.label(if eslestirildi { "Eşleştirme durumu: Bağlı" } else { "Eşleştirme durumu: Bekleniyor" });
+
+                let mut izin = senkronizasyon;
+                if ui.checkbox(&mut izin, "Tarayıcı ile program senkronizasyonuna izin ver").changed() {
+                    if let Some(bridge) = &mut self.web_bridge { bridge.senkronizasyonu_ayarla(izin); }
+                }
+                if izin && ui.button("Masaüstü programını tarayıcıyla paylaş").clicked() {
+                    self.web_bridge_guncelle();
+                }
+
+                if let Some(bytes) = bekleyen {
+                    ui.separator();
+                    ui.strong("Tarayıcıdan program içe aktarma isteği");
+                    ui.horizontal(|ui| {
+                        if ui.button("İçe Aktar").clicked() {
+                            match dosya::bayttan_oku(&bytes) {
+                                Ok(mut program) => {
+                                    program.yerlesimleri_dogrula();
+                                    self.program = Some(program);
+                                    self.kayitli_hali = None;
+                                    self.dosya = None;
+                                    if let Some(bridge) = &mut self.web_bridge { bridge.bekleyen_importi_tamamla(); }
+                                    self.mesaj("Web Köprüsü", "Tarayıcıdan program içe aktarıldı.");
+                                }
+                                Err(hata) => {
+                                    if let Some(bridge) = &mut self.web_bridge {
+                                        bridge.import_hatasi_bildir(hata.clone());
+                                        bridge.bekleyen_importi_reddet();
+                                    }
+                                    self.mesaj("Web Köprüsü", hata);
+                                }
+                            }
+                        }
+                        if ui.button("Reddet").clicked() {
+                            if let Some(bridge) = &mut self.web_bridge { bridge.bekleyen_importi_reddet(); }
+                        }
+                    });
+                }
+            }
+        });
+        self.web_bridge_penceresi = acik;
+    }
+
     fn hakkinda_penceresi(&mut self, ctx: &egui::Context) {
         pencere(self.alan, "Hakkında").open(&mut self.hakkinda).resizable(false).collapsible(false).show(ctx, |ui| {
             ui.heading("Ders Dağılım");
@@ -553,7 +647,12 @@ impl eframe::App for Uygulama {
             if let Some(d) = &self.dagitim {
                 d.durdur();
             }
+            if let Some(bridge) = &mut self.web_bridge {
+                bridge.durdur();
+            }
         }
+
+        self.web_bridge_guncelle();
 
         egui::Panel::top("menu").show(ui, |ui| self.menu(ui));
         egui::Panel::bottom("durum").show(ui, |ui| self.durum_cubugu(ui));
@@ -576,6 +675,7 @@ impl eframe::App for Uygulama {
             self.el_programi_penceresi(&ctx);
             self.kosul_editoru_penceresi(&ctx);
         }
+        self.web_bridge_penceresi(&ctx);
         self.hakkinda_penceresi(&ctx);
         self.diyaloglar(&ctx);
     }

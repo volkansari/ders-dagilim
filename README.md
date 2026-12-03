@@ -102,6 +102,18 @@ Testler (OR-Tools ile gerçek çözümler dahil):
 cargo test --release
 ```
 
+## Web köprüsü
+
+Masaüstü uygulamasında **Bağlantı → Web Köprüsü** ile yerel tarayıcı köprüsü açılabilir.
+Köprü yalnızca `127.0.0.1:41731` üzerinde dinler ve internet üzerinden açıkta bırakılmaz.
+
+* Tarayıcı sayfasını açmak için pencereye gösterilen bağlantıyı kullanın.
+* Masaüstü ve tarayıcı eşleştirme kodu ile bağlanır.
+* Senkronizasyon varsayılan olarak kapalıdır; masaüstü penceresindeki onay kutusu açıkça
+  seçilmeden tarayıcıdan program gönderilemez veya alınamaz.
+* Tarayıcıdan gelen `.dprg` dosyası masaüstü uygulamasına yalnızca ayrı onay düğmesiyle
+  içe aktarılır.
+
 ### Platform notları
 
 * **Linux / macOS:** test edilmiştir (Ubuntu 24.04). Çalıştırılabilir dosyaya OR-Tools

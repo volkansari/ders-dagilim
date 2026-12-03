@@ -33,6 +33,11 @@ prost = "0.14"
 flate2 = "1"
 roxmltree = "0.21"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync"] }
+axum = "0.8"
 
 # OpenGL (glow) arka ucu: wgpu'ya göre çok daha hızlı derlenir ve eski
 # okul bilgisayarlarında da çalışır.

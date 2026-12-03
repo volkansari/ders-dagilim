@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ders Dağılım - Masaüstü Köprüsü</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #f4f6f8; color: #1f2937; margin: 0; }
+    main { max-width: 760px; margin: 32px auto; padding: 24px; background: white; border-radius: 12px; box-shadow: 0 8px 30px #0001; }
+    h1 { margin-top: 0; }
+    section { border-top: 1px solid #ddd; padding-top: 18px; margin-top: 18px; }
+    input { width: 180px; padding: 10px; font-size: 16px; letter-spacing: 3px; }
+    button { padding: 10px 14px; border: 0; border-radius: 7px; background: #2e9f43; color: white; cursor: pointer; }
+    button.secondary { background: #4b5563; }
+    #message { min-height: 24px; color: #374151; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Ders Dağılım masaüstü köprüsü</h1>
+    <p>Bu sayfa yalnızca bilgisayarınızdaki yerel uygulamayla bağlantı kurar.</p>
+
+    <section>
+      <label>Eşleştirme kodu: <input id="code" inputmode="numeric" maxlength="6" placeholder="000000"></label>
+      <button id="pair">Bağlan</button>
+    </section>
+
+    <section>
+      <p><strong>Durum:</strong> <span id="status">Kontrol ediliyor...</span></p>
+      <input id="file" type="file" accept=".dprg">
+      <button id="send" class="secondary">Programı masaüstüne gönder</button>
+      <button id="receive">Programı masaüstünden indir</button>
+    </section>
+    <p id="message"></p>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const message = (text) => { $("message").textContent = text; };
+
+    async function refresh() {
+      try {
+        const response = await fetch("/api/status");
+        const data = await response.json();
+        $("status").textContent = data.paired
+          ? (data.sync_enabled ? "Eşleşti — senkronizasyon açık" : "Eşleşti — masaüstünde senkronizasyon bekleniyor")
+          : "Bağlı değil";
+      } catch (_) {
+        $("status").textContent = "Masaüstü uygulamasına ulaşılamıyor";
+      }
+    }
+
+    $("pair").onclick = async () => {
+      const response = await fetch("/api/pair", {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({code: $("code").value.trim()})
+      });
+      const data = await response.json();
+      message(data.ok ? "Bağlantı eşleşti." : "Eşleştirme kodu yanlış.");
+      await refresh();
+    };
+
+    $("send").onclick = async () => {
+      const file = $("file").files[0];
+      if (!file) return message("Önce bir .dprg dosyası seçin.");
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = "";
+      for (const byte of bytes) binary += String.fromCharCode(byte);
+      const response = await fetch("/api/program", {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({dprg_base64: btoa(binary)})
+      });
+      const data = await response.json();
+      message(response.status === 202
+        ? "Dosya masaüstü uygulamasına gönderildi; uygulamada onay bekleniyor."
+        : (data.error || "Gönderim reddedildi."));
+    };
+
+    $("receive").onclick = async () => {
+      const response = await fetch("/api/program");
+      if (!response.ok) {
+        const data = await response.json();
+        return message(data.error || "Program indirilemedi.");
+      }
+      const data = await response.json();
+      const binary = atob(data.dprg_base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([bytes], {type:"application/octet-stream"}));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "dersdagilim.dprg";
+      link.click();
+      URL.revokeObjectURL(url);
+      message("Program indirildi.");
+    };
+
+    setInterval(refresh, 2000);
+    refresh();
+  </script>
+</body>
+</html>
