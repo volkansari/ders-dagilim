@@ -1,0 +1,49 @@
+[package]
+name = "dersdagilim"
+version = "2.0.0"
+edition = "2021"
+rust-version = "1.95"
+description = "Ders dağılım programı — Rust + Google OR-Tools (CP-SAT)"
+license = "MIT"
+authors = ["Volkan SARI (Rust)"]
+build = "build.rs"
+
+[features]
+default = ["gui"]
+# Masaüstü arayüzü (egui/eframe). Sunucuda yalnızca komut satırı aracı için
+# `cargo build --no-default-features` kullanılabilir.
+gui = ["dep:eframe", "dep:rfd", "dep:opener"]
+
+[lib]
+name = "dersdagilim"
+path = "src/lib.rs"
+
+[[bin]]
+name = "dersdagilim"
+path = "src/main.rs"
+required-features = ["gui"]
+
+[[bin]]
+name = "dersdagilim-cli"
+path = "src/bin/dersdagilim-cli.rs"
+
+[dependencies]
+# OR-Tools CP-SAT ile protobuf üzerinden haberleşmek için
+prost = "0.14"
+flate2 = "1"
+roxmltree = "0.21"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+# OpenGL (glow) arka ucu: wgpu'ya göre çok daha hızlı derlenir ve eski
+# okul bilgisayarlarında da çalışır.
+eframe = { version = "0.37", optional = true, default-features = false, features = [
+    "glow", "default_fonts", "accesskit", "clipboard", "wayland", "x11",
+] }
+rfd = { version = "0.18", optional = true }
+opener = { version = "0.8", optional = true }
+
+[build-dependencies]
+cc = "1"
+
+[profile.release]
+opt-level = 3
