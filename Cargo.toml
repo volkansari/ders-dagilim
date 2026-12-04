@@ -38,6 +38,8 @@ serde_json = "1"
 base64 = "0.22"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "sync"] }
 axum = "0.8"
+tower-http = { version = "0.6", features = ["cors"] }
+uuid = { version = "1", features = ["v4"] }
 
 # OpenGL (glow) arka ucu: wgpu'ya göre çok daha hızlı derlenir ve eski
 # okul bilgisayarlarında da çalışır.

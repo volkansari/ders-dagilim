@@ -549,11 +549,11 @@ impl Uygulama {
             });
             if calisiyor {
                 ui.add_space(8.0);
-                ui.label(format!("Eşleştirme kodu: {kod}"));
-                ui.label("Adres: http://127.0.0.1:41731/");
-                if ui.link("Tarayıcıda Aç").clicked() {
-                    let _ = opener::open_browser("http://127.0.0.1:41731/");
+                if !eslestirildi {
+                    ui.label(format!("Eşleştirme kodu: {kod}"));
                 }
+                ui.label("Yerel API: http://127.0.0.1:41731/");
+                ui.weak("Flutter Web istemcisini açıp bu bilgisayar adresini girin.");
                 ui.label(if eslestirildi { "Eşleştirme durumu: Bağlı" } else { "Eşleştirme durumu: Bekleniyor" });
 
                 let mut izin = senkronizasyon;

@@ -102,17 +102,31 @@ Testler (OR-Tools ile gerçek çözümler dahil):
 cargo test --release
 ```
 
-## Web köprüsü
+## Flutter Web istemcisi
 
-Masaüstü uygulamasında **Bağlantı → Web Köprüsü** ile yerel tarayıcı köprüsü açılabilir.
-Köprü yalnızca `127.0.0.1:41731` üzerinde dinler ve internet üzerinden açıkta bırakılmaz.
+Flutter istemcisi `flutter_client/` içindedir ve kurulu masaüstü uygulamasının yerel API'sine
+bağlanır. Masaüstü uygulamasında **Bağlantı → Web Köprüsü** ile API'yi başlatın. Servis
+yalnızca `127.0.0.1:41731` üzerinde dinler.
 
-* Tarayıcı sayfasını açmak için pencereye gösterilen bağlantıyı kullanın.
-* Masaüstü ve tarayıcı eşleştirme kodu ile bağlanır.
-* Senkronizasyon varsayılan olarak kapalıdır; masaüstü penceresindeki onay kutusu açıkça
-  seçilmeden tarayıcıdan program gönderilemez veya alınamaz.
-* Tarayıcıdan gelen `.dprg` dosyası masaüstü uygulamasına yalnızca ayrı onay düğmesiyle
-  içe aktarılır.
+Geliştirme:
+
+```bash
+cd flutter_client
+flutter pub get
+flutter run -d chrome --web-port 5000
+```
+
+Flutter Web üretim paketi `flutter build web` ile `flutter_client/build/web/` altına çıkar.
+
+Flutter sayfasında API adresini ve masaüstü penceresindeki tek kullanımlık eşleştirme kodunu
+girin. Üretim web sitesi için masaüstü uygulaması başlatılmadan önce `DERSDAGILIM_WEB_ORIGIN`
+ortam değişkenini sitenin tam origin değerine (ör. `https://program.ornek.com`) ayarlayın.
+API yalnızca geliştirme origin'lerini ve bu açıkça yapılandırılan origin'i CORS üzerinden kabul
+eder. Pairing sonrasında istemci, program API'sinde rastgele bearer token kullanır.
+
+Program senkronizasyonu masaüstü uygulamasında varsayılan olarak kapalıdır. İzin açılınca
+Flutter istemcisi `.dprg` dosyası gönderebilir veya açık programı indirebilir. İçe aktarma
+isteği masaüstü uygulamasında ayrıca onaylanır; program verisi uzak sunucuya gönderilmez.
 
 ### Platform notları
 
