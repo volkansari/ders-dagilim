@@ -55,6 +55,13 @@ sha2 = "0.11"
 dirs = "7"
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
 
+# El programları: PDF (krilla + metin ölçümü için ttf-parser), Excel ve
+# Word (.docx, zip içinde XML olarak doğrudan yazılır)
+krilla = { version = "0.8", default-features = false, features = ["simple-text"] }
+ttf-parser = "0.25"
+rust_xlsxwriter = "0.107"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
 # OpenGL (glow) arka ucu: wgpu'ya göre çok daha hızlı derlenir ve eski
 # okul bilgisayarlarında da çalışır.
 eframe = { version = "0.37", optional = true, default-features = false, features = [
@@ -62,9 +69,6 @@ eframe = { version = "0.37", optional = true, default-features = false, features
 ] }
 rfd = { version = "0.18", optional = true }
 opener = { version = "0.8", optional = true }
-
-[target.'cfg(windows)'.dependencies]
-zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [target.'cfg(unix)'.dependencies]
 tar = "0.4"

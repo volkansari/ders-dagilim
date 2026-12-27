@@ -13,7 +13,7 @@ oluşturan bir Rust masaüstü uygulamasıdır.
 | Durdurma | Durdurulduğunda o ana kadarki en iyi çözüm uygulanır |
 | Program iyileştirme | Mevcut yerleşim ipucu olarak kullanılabilir; istenirse yerleşmiş dersler sabitlenir |
 | Dosya biçimi | `.dprg` |
-| El programları | Yazdırılabilir A4 HTML (tarayıcıdan yazdır / PDF) |
+| El programları | PDF, Excel (`.xlsx`) ve Word (`.docx`) |
 | Komut satırı | `dersdagilim-cli` |
 | Çözücü kurulumu | OR-Tools yoksa ilk dağıtımda otomatik indirilir ve kurulur |
 
@@ -225,7 +225,8 @@ dersdagilim-cli kontrol okul.dprg                   # dağıtım öncesi kontrol
 dersdagilim-cli dagit okul.dprg --sure 120          # dağıt ve aynı dosyaya kaydet
 dersdagilim-cli dagit okul.dprg -o yeni.dprg --sifirdan --sure 300 --ogretmen-ceza 2
 dersdagilim-cli dagit okul.dprg --sabitle           # yalnızca yerleşmemişleri yerleştir
-dersdagilim-cli rapor okul.dprg el_programlari.html # tüm el programları
+dersdagilim-cli rapor okul.dprg el_programlari.pdf  # tüm el programları (PDF)
+dersdagilim-cli rapor okul.dprg el_programlari.xlsx # Excel; Word için .docx
 dersdagilim-cli ortools-kur                         # OR-Tools'u önceden kur
 ```
 
@@ -249,7 +250,7 @@ src/
   cozucu/ffi.rs           C++ köprüsünün Rust sarmalayıcısı
   cozucu/ortools.rs       OR-Tools'u indirme, doğrulama, kurma ve yükleme
   cozucu/ortools_proto.rs proto dosyalarından üretilmiş Rust tipleri
-  rapor.rs                çizelgeler ve yazdırılabilir HTML el programları
+  rapor.rs, rapor/        çizelgeler ve PDF, Excel, Word el programları
   ornek.rs                örnek okul üreteci
   main.rs, gui/           masaüstü arayüzü (egui/eframe)
   bin/dersdagilim-cli.rs   komut satırı aracı
@@ -278,4 +279,5 @@ prost_build::Config::new()
 
 Bu kod MIT lisanslıdır. `proto/` altındaki dosyalar ve bunlardan üretilen
 `src/cozucu/ortools_proto.rs` Google LLC'ye aittir ve Apache-2.0 lisanslıdır.
+`yazitipi/` altındaki Roboto yazı tipi Apache-2.0 lisanslıdır (`yazitipi/LICENSE.txt`).
 Google OR-Tools Apache-2.0 lisanslıdır.

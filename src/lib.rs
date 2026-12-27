@@ -4,7 +4,7 @@
 //! * [`dosya`]   — `.dprg` dosyalarını okuma/yazma (özgün C# sürümüyle uyumlu)
 //! * [`kontrol`] — dağıtım öncesi tutarlılık kontrolleri
 //! * [`cozucu`]  — Google OR-Tools CP-SAT ile ders dağıtımı
-//! * [`rapor`]   — çizelgeler ve yazdırılabilir el programları
+//! * [`rapor`]   — çizelgeler ve PDF, Excel, Word el programları
 
 pub mod cozucu;
 pub mod dosya;

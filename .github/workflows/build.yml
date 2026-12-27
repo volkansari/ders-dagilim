@@ -132,6 +132,10 @@ jobs:
           ./dersdagilim-cli dagit "$RUNNER_TEMP/deneme.dprg" --sure 20 | tee "$RUNNER_TEMP/dagit.txt"
           grep -q "OR-Tools kuruldu" "$RUNNER_TEMP/dagit.txt"
           grep -qE "([0-9]+)/\1 ders .* yerleşti" "$RUNNER_TEMP/dagit.txt"
+          for uzanti in pdf xlsx docx; do
+            ./dersdagilim-cli rapor "$RUNNER_TEMP/deneme.dprg" "$RUNNER_TEMP/deneme.$uzanti"
+            test -s "$RUNNER_TEMP/deneme.$uzanti"
+          done
 
       - name: GUI install test (automatic OR-Tools install)
         shell: bash

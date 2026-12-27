@@ -1,11 +1,11 @@
-//! Ders programı önizleme ve El Programları (yazdırılabilir çıktı) pencereleri.
+//! Ders programı önizleme ve El Programları (PDF, Excel, Word) pencereleri.
 
 use std::collections::BTreeSet;
 
 use eframe::egui::{self, Align2, FontId, Pos2, Rect, Stroke, StrokeKind, Vec2};
 
 use super::*;
-use dersdagilim::rapor::{self, Varlik};
+use dersdagilim::rapor::{self, Bicim, Varlik};
 
 // ----------------------------------------------------------------------
 // Önizleme
@@ -164,11 +164,12 @@ impl Uygulama {
 pub struct ElProgramiDurumu {
     tur: Tur,
     secili: BTreeSet<Id>,
+    bicim: Bicim,
 }
 
 impl Default for ElProgramiDurumu {
     fn default() -> Self {
-        ElProgramiDurumu { tur: Tur::Ogretmen, secili: BTreeSet::new() }
+        ElProgramiDurumu { tur: Tur::Ogretmen, secili: BTreeSet::new(), bicim: Bicim::default() }
     }
 }
 
@@ -210,7 +211,7 @@ impl Uygulama {
             ui.label(format!("{} seçili", d.secili.len()));
         });
         egui::Frame::group(ui.style()).show(ui, |ui| {
-            egui::ScrollArea::vertical().max_height(ui.available_height() - 90.0).auto_shrink([false, false]).show(ui, |ui| {
+            egui::ScrollArea::vertical().max_height(ui.available_height() - 110.0).auto_shrink([false, false]).show(ui, |ui| {
                 for (id, ad) in &liste {
                     let mut isaretli = d.secili.contains(id);
                     if ui.checkbox(&mut isaretli, ad).changed() {
@@ -226,8 +227,18 @@ impl Uygulama {
         if !p.tumu_yerlesmis() {
             ui.colored_label(KIRMIZI, "Uyarı: yerleşmeyen dersler var; bunlar çıktıda görünmez.");
         }
-        ui.weak("Çıktı, tarayıcıda açılan yazdırılabilir bir belgedir (A4, her biri ayrı sayfa). Yazdırmak ya da PDF olarak kaydetmek için tarayıcının Yazdır komutunu kullanın.");
-        if ui.add_enabled(!d.secili.is_empty(), egui::Button::new("Yazdırılabilir Belge Oluştur…")).clicked() {
+        ui.horizontal(|ui| {
+            ui.label("Belge türü:");
+            for b in Bicim::TUMU {
+                ui.radio_value(&mut d.bicim, b, b.adi());
+            }
+        });
+        ui.weak(match d.bicim {
+            Bicim::Pdf => "Yazdırmaya hazır belge; her program ayrı bir A4 sayfasıdır.",
+            Bicim::Excel => "Her program ayrı bir çalışma sayfasıdır ve tek A4'e yazdırılır.",
+            Bicim::Word => "Düzenlenebilir belge; her program ayrı bir A4 sayfasıdır.",
+        });
+        if ui.add_enabled(!d.secili.is_empty(), egui::Button::new(format!("{} Olarak Kaydet…", d.bicim.adi()))).clicked() {
             let varliklar: Vec<Varlik> = liste
                 .iter()
                 .filter(|(id, _)| d.secili.contains(id))
@@ -238,20 +249,39 @@ impl Uygulama {
                 })
                 .collect();
             let tarih = chrono::Local::now().format("%d.%m.%Y").to_string();
-            let html = rapor::el_programi_html(p, &varliklar, &tarih);
-            let varsayilan = match d.tur {
-                Tur::Ogretmen => "ogretmen_el_programlari.html",
-                Tur::Sinif => "sinif_programlari.html",
-                _ => "derslik_programlari.html",
+            let veri = match rapor::el_programi(p, &varliklar, &tarih, d.bicim) {
+                Ok(v) => v,
+                Err(e) => return self.mesaj("Hata", e),
             };
-            if let Some(yol) = rfd::FileDialog::new().add_filter("Web sayfası", &["html"]).set_file_name(varsayilan).save_file() {
-                match std::fs::write(&yol, html) {
+            let ad = match d.tur {
+                Tur::Ogretmen => "ogretmen_el_programlari",
+                Tur::Sinif => "sinif_programlari",
+                _ => "derslik_programlari",
+            };
+            let uzanti = d.bicim.uzanti();
+            let secilen = rfd::FileDialog::new()
+                .add_filter(d.bicim.adi(), &[uzanti])
+                .set_file_name(format!("{ad}.{uzanti}"))
+                .save_file();
+            if let Some(yol) = secilen {
+                // Uzantı silinmiş ya da değiştirilmişse doğrusu eklenir.
+                let yol = if Bicim::yoldan(&yol) == Some(d.bicim) {
+                    yol
+                } else {
+                    let mut y = yol.into_os_string();
+                    y.push(format!(".{uzanti}"));
+                    PathBuf::from(y)
+                };
+                match std::fs::write(&yol, veri) {
                     Ok(()) => {
                         if let Err(e) = opener::open(&yol) {
                             self.mesaj("Bilgi", format!("Belge kaydedildi ancak açılamadı:\n{}\n{e}", yol.display()));
                         }
                     }
-                    Err(e) => self.mesaj("Hata", format!("Dosya yazılamadı: {e}")),
+                    Err(e) => self.mesaj(
+                        "Hata",
+                        format!("Dosya yazılamadı: {e}\nDosya başka bir programda açıksa kapatıp yeniden deneyin."),
+                    ),
                 }
             }
         }

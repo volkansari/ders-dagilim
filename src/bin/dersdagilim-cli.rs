@@ -4,7 +4,7 @@
 //!   dersdagilim-cli dagit <girdi.dprg> [-o cikti.dprg] [--sure SN] [--is N]
 //!                        [--ogretmen-ceza N] [--sinif-ceza N] [--sabitle] [--sifirdan]
 //!   dersdagilim-cli kontrol <girdi.dprg>
-//!   dersdagilim-cli rapor <girdi.dprg> <cikti.html>
+//!   dersdagilim-cli rapor <girdi.dprg> <cikti.pdf|cikti.xlsx|cikti.docx>
 //!   dersdagilim-cli ornek <cikti.dprg> [--sinif N] [--tohum N]
 //!   dersdagilim-cli ortools-kur [--arsiv DOSYA]
 
@@ -23,7 +23,7 @@ fn kullanim() -> ExitCode {
          \x20 dersdagilim-cli dagit <girdi.dprg> [-o cikti.dprg] [--sure SN] [--is N]\n\
          \x20                [--ogretmen-ceza N] [--sinif-ceza N] [--sabitle] [--sifirdan]\n\
          \x20 dersdagilim-cli kontrol <girdi.dprg>\n\
-         \x20 dersdagilim-cli rapor <girdi.dprg> <cikti.html>\n\
+         \x20 dersdagilim-cli rapor <girdi.dprg> <cikti.pdf|cikti.xlsx|cikti.docx>\n\
          \x20 dersdagilim-cli ornek <cikti.dprg> [--sinif N] [--tohum N]\n\
          \x20 dersdagilim-cli ortools-kur [--arsiv DOSYA]",
         dersdagilim::SURUM
@@ -157,11 +157,13 @@ fn kontrol_et(args: &[String]) -> Result<(), String> {
 fn rapor_yaz(args: &[String]) -> Result<(), String> {
     let p = dosya::oku(&PathBuf::from(args.first().ok_or("girdi dosyası verilmedi")?))?;
     let cikti = PathBuf::from(args.get(1).ok_or("çıktı dosyası verilmedi")?);
+    let bicim = rapor::Bicim::yoldan(&cikti)
+        .ok_or("çıktı dosyasının uzantısı .pdf (PDF), .xlsx (Excel) ya da .docx (Word) olmalı")?;
     let mut v: Vec<rapor::Varlik> = p.ogretmenler.iter().map(|o| rapor::Varlik::Ogretmen(o.id)).collect();
     v.extend(p.siniflar.iter().map(|s| rapor::Varlik::Sinif(s.id)));
     v.extend(p.derslikler.iter().map(|d| rapor::Varlik::Derslik(d.id)));
     let tarih = chrono::Local::now().format("%d.%m.%Y").to_string();
-    std::fs::write(&cikti, rapor::el_programi_html(&p, &v, &tarih)).map_err(|e| e.to_string())?;
+    std::fs::write(&cikti, rapor::el_programi(&p, &v, &tarih, bicim)?).map_err(|e| e.to_string())?;
     println!("{} sayfa yazıldı: {}", v.len(), cikti.display());
     Ok(())
 }

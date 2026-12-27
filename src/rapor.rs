@@ -1,5 +1,12 @@
-//! Öğretmen / sınıf / derslik ders programı çizelgeleri ve yazdırılabilir
+//! Öğretmen / sınıf / derslik ders programı çizelgeleri ve PDF, Excel, Word
 //! "El Programları" (özgün `araclar.dersProgramiCizelgesi` + `ElProgramiFrm`).
+
+mod excel;
+mod olcu;
+mod pdf;
+mod word;
+
+use std::path::Path;
 
 use crate::model::*;
 
@@ -108,112 +115,113 @@ pub fn yerlesmis_saat(c: &Cizelge) -> usize {
 }
 
 // ----------------------------------------------------------------------
-// HTML el programı
+// El programı belgeleri
 // ----------------------------------------------------------------------
 
-fn h(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+/// El programlarının kaydedilebileceği belge türleri.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Bicim {
+    #[default]
+    Pdf,
+    Excel,
+    Word,
 }
 
-const STIL: &str = r#"
-:root { color-scheme: light; }
-* { box-sizing: border-box; }
-body { font-family: "Times New Roman", "Liberation Serif", Georgia, serif; margin: 0; background: #e8e8e8; color: #000; }
-.sayfa { width: 210mm; min-height: 297mm; margin: 10mm auto; padding: 14mm 14mm; background: #fff; box-shadow: 0 0 6px rgba(0,0,0,.25); page-break-after: always; break-after: page; }
-.sayfa:last-child { page-break-after: auto; break-after: auto; }
-.baslik { text-align: center; font-weight: bold; font-size: 11.5pt; line-height: 1.5; }
-.kimlik { margin: 6mm 0 4mm; font-size: 10.5pt; }
-.kimlik td { padding: 1px 10px 1px 0; }
-.buyuk { text-align: center; font-size: 15pt; font-weight: bold; margin: 5mm 0 4mm; }
-table.program { width: 100%; border-collapse: collapse; table-layout: fixed; }
-table.program th, table.program td { border: 1px solid #000; }
-table.program th { font-size: 10.5pt; padding: 4px 2px; background: #f2f2f2; }
-table.program th.saat { width: 15mm; font-size: 8.5pt; }
-table.program td { height: 19mm; padding: 0; vertical-align: top; }
-.kayit { position: relative; height: 100%; min-height: 9mm; border-bottom: 1px dashed #999; padding: 1px 3px; font-size: 7.5pt; }
-.kayit:last-child { border-bottom: none; }
-.kayit .su { position: absolute; left: 3px; top: 1px; }
-.kayit .or { display: flex; align-items: center; justify-content: center; height: 100%; min-height: inherit; font-weight: bold; font-size: 9.5pt; text-align: center; padding: 8px 0; }
-.kayit .sa { position: absolute; left: 3px; bottom: 1px; }
-.kayit .sg { position: absolute; right: 3px; bottom: 1px; }
-.kayit.coklu .or { font-size: 8pt; padding: 7px 0; }
-.not { margin-top: 6mm; font-size: 10.5pt; line-height: 1.6; }
-.imza { margin-top: 12mm; margin-left: auto; width: 60mm; text-align: center; font-size: 10.5pt; }
-.ozet { font-size: 9pt; margin-top: 2mm; text-align: right; }
-@media print {
-  body { background: #fff; }
-  .sayfa { margin: 0; box-shadow: none; width: auto; min-height: auto; padding: 8mm; }
-  @page { size: A4 portrait; margin: 8mm; }
-}
-"#;
+impl Bicim {
+    pub const TUMU: [Bicim; 3] = [Bicim::Pdf, Bicim::Excel, Bicim::Word];
 
-pub fn cizelge_tablosu_html(p: &DersProgrami, c: &Cizelge) -> String {
-    let mut x = String::from("<table class=\"program\"><thead><tr><th class=\"saat\"></th>");
-    for g in &p.gunler {
-        x.push_str(&format!("<th>{}</th>", h(g)));
-    }
-    x.push_str("</tr></thead><tbody>");
-    for s in 0..p.saat_sayisi() {
-        x.push_str(&format!("<tr><th class=\"saat\">{}<br>{}</th>", s + 1, h(&p.ders_saatleri[s])));
-        for g in 0..p.gun_sayisi() {
-            x.push_str("<td>");
-            let kayitlar = &c[g][s];
-            let sinif = if kayitlar.len() > 1 { "kayit coklu" } else { "kayit" };
-            for k in kayitlar {
-                x.push_str(&format!(
-                    "<div class=\"{sinif}\"><span class=\"su\">{}</span><div class=\"or\">{}</div><span class=\"sa\">{}</span><span class=\"sg\">{}</span></div>",
-                    h(&k.sol_ust),
-                    h(&k.orta),
-                    h(&k.sol_alt),
-                    h(&k.sag_alt)
-                ));
-            }
-            x.push_str("</td>");
+    pub fn adi(self) -> &'static str {
+        match self {
+            Bicim::Pdf => "PDF",
+            Bicim::Excel => "Excel",
+            Bicim::Word => "Word",
         }
-        x.push_str("</tr>");
     }
-    x.push_str("</tbody></table>");
-    x
+
+    pub fn uzanti(self) -> &'static str {
+        match self {
+            Bicim::Pdf => "pdf",
+            Bicim::Excel => "xlsx",
+            Bicim::Word => "docx",
+        }
+    }
+
+    /// Dosya adının uzantısına göre biçim (büyük/küçük harf ayrımı olmadan).
+    pub fn yoldan(yol: &Path) -> Option<Bicim> {
+        let uzanti = yol.extension()?.to_str()?;
+        Bicim::TUMU.into_iter().find(|b| b.uzanti().eq_ignore_ascii_case(uzanti))
+    }
 }
 
-/// Seçilen her varlık için bir A4 sayfası içeren yazdırılabilir HTML üretir.
-pub fn el_programi_html(p: &DersProgrami, varliklar: &[Varlik], tarih: &str) -> String {
-    let mut x = String::from("<!DOCTYPE html><html lang=\"tr\"><head><meta charset=\"utf-8\">");
-    x.push_str("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
-    x.push_str(&format!("<title>{} Ders Programı</title><style>{STIL}</style></head><body>", h(&p.okul_adi)));
-    for &v in varliklar {
-        let c = cizelge(p, v);
-        x.push_str("<section class=\"sayfa\">");
-        x.push_str(&format!(
-            "<div class=\"baslik\">{} MÜDÜRLÜĞÜ<br>{} EĞİTİM ÖĞRETİM YILI DERS PROGRAMI BİLGİSİ</div>",
-            h(&p.okul_adi),
-            h(&p.ogretim_yili)
-        ));
-        match v {
-            Varlik::Ogretmen(_) => x.push_str(&format!(
-                "<table class=\"kimlik\"><tr><td>Sayı</td><td>: ........................................</td></tr>\
-                 <tr><td>Adı Soyadı</td><td>: {}</td></tr></table>",
-                h(&v.adi(p))
-            )),
-            Varlik::Sinif(_) => x.push_str(&format!("<div class=\"buyuk\">{} SINIFI DERS PROGRAMI</div>", h(&v.adi(p)))),
-            Varlik::Derslik(_) => {
-                x.push_str(&format!("<div class=\"buyuk\">{} DERSLİĞİ DERS PROGRAMI</div>", h(&v.adi(p))))
-            }
-        }
-        x.push_str(&cizelge_tablosu_html(p, &c));
-        x.push_str(&format!("<div class=\"ozet\">Haftalık ders saati: {}</div>", yerlesmis_saat(&c)));
-        if let Varlik::Ogretmen(_) = v {
-            x.push_str(&format!(
-                "<div class=\"not\">Yukarıdaki dersler {} tarihinde şahsınıza verilmiştir. Bilgilerinizi rica ederim.\
-                 <br><br>...../...../.........<br>Aslını Aldım.</div>",
-                h(tarih)
-            ));
-        }
-        x.push_str(&format!("<div class=\"imza\">{}<br>Okul Müdürü</div>", h(&p.okul_muduru)));
-        x.push_str("</section>");
+/// Bir öğretmen, sınıf ya da dersliğin tek sayfalık programı. Bütün belge
+/// türleri aynı sayfalardan üretilir.
+struct Sayfa {
+    ad: String,
+    ust_baslik: [String; 2],
+    /// Öğretmen sayfalarında "Adı Soyadı", diğerlerinde büyük başlık.
+    kimlik: Kimlik,
+    cizelge: Cizelge,
+    ozet: String,
+    /// Öğretmene tebliğ metni.
+    teblig: Option<String>,
+    mudur: String,
+}
+
+enum Kimlik {
+    Ogretmen(String),
+    Baslik(String),
+}
+
+/// Sayfaların ortak sütun ve satır başlıkları.
+struct Eksen<'a> {
+    gunler: &'a [String],
+    saatler: &'a [String],
+}
+
+const SAYI_NOKTALARI: &str = "........................................";
+const TARIH_NOKTALARI: &str = "...../...../.........";
+const ASLINI_ALDIM: &str = "Aslını Aldım.";
+const OKUL_MUDURU: &str = "Okul Müdürü";
+
+fn sayfa(p: &DersProgrami, v: Varlik, tarih: &str) -> Sayfa {
+    let ad = v.adi(p);
+    let cizelge = cizelge(p, v);
+    Sayfa {
+        ust_baslik: [
+            format!("{} MÜDÜRLÜĞÜ", p.okul_adi),
+            format!("{} EĞİTİM ÖĞRETİM YILI DERS PROGRAMI BİLGİSİ", p.ogretim_yili),
+        ],
+        kimlik: match v {
+            Varlik::Ogretmen(_) => Kimlik::Ogretmen(ad.clone()),
+            Varlik::Sinif(_) => Kimlik::Baslik(format!("{ad} SINIFI DERS PROGRAMI")),
+            Varlik::Derslik(_) => Kimlik::Baslik(format!("{ad} DERSLİĞİ DERS PROGRAMI")),
+        },
+        ozet: format!("Haftalık ders saati: {}", yerlesmis_saat(&cizelge)),
+        cizelge,
+        teblig: matches!(v, Varlik::Ogretmen(_)).then(|| {
+            format!("Yukarıdaki dersler {tarih} tarihinde şahsınıza verilmiştir. Bilgilerinizi rica ederim.")
+        }),
+        mudur: p.okul_muduru.clone(),
+        ad,
     }
-    x.push_str("</body></html>");
-    x
+}
+
+/// Seçilen her varlık için bir A4 sayfası (Excel'de bir çalışma sayfası)
+/// içeren belgeyi üretir ve dosya içeriğini döndürür.
+pub fn el_programi(p: &DersProgrami, varliklar: &[Varlik], tarih: &str, bicim: Bicim) -> Result<Vec<u8>, String> {
+    if varliklar.is_empty() {
+        return Err("Çıktı için en az bir öğretmen, sınıf ya da derslik seçin.".into());
+    }
+    if p.gun_sayisi() == 0 || p.saat_sayisi() == 0 {
+        return Err("Programda gün ya da ders saati tanımlı değil.".into());
+    }
+    let sayfalar: Vec<Sayfa> = varliklar.iter().map(|&v| sayfa(p, v, tarih)).collect();
+    let eksen = Eksen { gunler: &p.gunler, saatler: &p.ders_saatleri };
+    match bicim {
+        Bicim::Pdf => pdf::uret(&sayfalar, &eksen, &format!("{} Ders Programı", p.okul_adi)),
+        Bicim::Excel => excel::uret(&sayfalar, &eksen),
+        Bicim::Word => word::uret(&sayfalar, &eksen),
+    }
 }
 
 #[cfg(test)]
@@ -243,8 +251,74 @@ mod testler {
         assert!(c[1][5].is_empty());
         let oc = cizelge(&p, Varlik::Ogretmen(o));
         assert_eq!(oc[1][3][0].orta, "9A-K");
-        let html = el_programi_html(&p, &[Varlik::Ogretmen(o), Varlik::Sinif(s)], "01.12.2026");
-        assert!(html.contains("Aslını Aldım"));
-        assert!(html.contains("SINIFI DERS PROGRAMI"));
+        assert!(matches!(&sayfa(&p, Varlik::Sinif(s), "").kimlik, Kimlik::Baslik(b) if b == "9-A SINIFI DERS PROGRAMI"));
+        assert!(sayfa(&p, Varlik::Ogretmen(o), "01.12.2026").teblig.unwrap().contains("01.12.2026"));
+    }
+
+    fn tum_varliklar(p: &DersProgrami) -> Vec<Varlik> {
+        let mut v: Vec<Varlik> = p.ogretmenler.iter().map(|o| Varlik::Ogretmen(o.id)).collect();
+        v.extend(p.siniflar.iter().map(|s| Varlik::Sinif(s.id)));
+        v
+    }
+
+    fn zip_metni(veri: &[u8], ad: &str) -> String {
+        use std::io::Read;
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(veri)).unwrap();
+        let mut metin = String::new();
+        z.by_name(ad).unwrap().read_to_string(&mut metin).unwrap();
+        metin
+    }
+
+    #[test]
+    fn bicim_uzantidan_bulunur() {
+        assert_eq!(Bicim::yoldan(Path::new("a/b.PDF")), Some(Bicim::Pdf));
+        assert_eq!(Bicim::yoldan(Path::new("b.xlsx")), Some(Bicim::Excel));
+        assert_eq!(Bicim::yoldan(Path::new("b.docx")), Some(Bicim::Word));
+        assert_eq!(Bicim::yoldan(Path::new("b.html")), None);
+        assert_eq!(Bicim::yoldan(Path::new("b")), None);
+    }
+
+    #[test]
+    fn pdf_her_varliga_bir_sayfa_uretir() {
+        let p = crate::ornek::ornek_program(4, 1);
+        let v = tum_varliklar(&p);
+        let pdf = el_programi(&p, &v, "01.12.2026", Bicim::Pdf).unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+        assert!(pdf.windows(5).any(|w| w == b"%%EOF"));
+    }
+
+    #[test]
+    fn word_gecerli_xml_ve_ozel_karakterler() {
+        let mut p = crate::ornek::ornek_program(4, 1);
+        p.okul_adi = "A & B <Şehit Öğretmen> \"Ğ\" \u{1}LİSESİ".into();
+        let v = tum_varliklar(&p);
+        let veri = el_programi(&p, &v, "01.12.2026", Bicim::Word).unwrap();
+        for ad in ["[Content_Types].xml", "_rels/.rels", "word/_rels/document.xml.rels", "word/styles.xml"] {
+            roxmltree::Document::parse(&zip_metni(&veri, ad)).unwrap();
+        }
+        let xml = zip_metni(&veri, "word/document.xml");
+        let belge = roxmltree::Document::parse(&xml).unwrap();
+        assert_eq!(belge.descendants().filter(|n| n.has_tag_name((word::W, "tbl"))).count(), v.len());
+        assert_eq!(belge.descendants().filter(|n| n.has_tag_name((word::W, "pageBreakBefore"))).count(), v.len() - 1);
+        assert!(belge.descendants().any(|n| n.text() == Some("A & B <Şehit Öğretmen> \"Ğ\" LİSESİ MÜDÜRLÜĞÜ")));
+    }
+
+    #[test]
+    fn excel_ayni_ya_da_gecersiz_adlarda_da_uretilir() {
+        let mut p = crate::ornek::ornek_program(4, 1);
+        p.siniflar[0].adi = "9/A [Fen]: çok uzun bir sınıf adı, otuz bir karakterden fazla".into();
+        p.siniflar[1].adi = p.siniflar[0].adi.to_uppercase();
+        p.siniflar[2].adi = "'".into();
+        p.siniflar[3].adi = String::new();
+        let v = tum_varliklar(&p);
+        let veri = el_programi(&p, &v, "01.12.2026", Bicim::Excel).unwrap();
+        let kitap = zip_metni(&veri, "xl/workbook.xml");
+        assert_eq!(kitap.matches("<sheet ").count(), v.len());
+    }
+
+    #[test]
+    fn bos_secim_hata_doner() {
+        let p = crate::ornek::ornek_program(4, 1);
+        assert!(el_programi(&p, &[], "", Bicim::Pdf).is_err());
     }
 }
