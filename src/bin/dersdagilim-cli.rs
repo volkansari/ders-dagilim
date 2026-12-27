@@ -6,11 +6,13 @@
 //!   dersdagilim-cli kontrol <girdi.dprg>
 //!   dersdagilim-cli rapor <girdi.dprg> <cikti.html>
 //!   dersdagilim-cli ornek <cikti.dprg> [--sinif N] [--tohum N]
+//!   dersdagilim-cli ortools-kur [--arsiv DOSYA]
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::AtomicBool;
 
+use dersdagilim::cozucu::ortools::{self, KurulumIlerleme};
 use dersdagilim::cozucu::{self, CozucuAyarlari};
 use dersdagilim::{dosya, kontrol, ornek, rapor};
 
@@ -22,7 +24,8 @@ fn kullanim() -> ExitCode {
          \x20                [--ogretmen-ceza N] [--sinif-ceza N] [--sabitle] [--sifirdan]\n\
          \x20 dersdagilim-cli kontrol <girdi.dprg>\n\
          \x20 dersdagilim-cli rapor <girdi.dprg> <cikti.html>\n\
-         \x20 dersdagilim-cli ornek <cikti.dprg> [--sinif N] [--tohum N]",
+         \x20 dersdagilim-cli ornek <cikti.dprg> [--sinif N] [--tohum N]\n\
+         \x20 dersdagilim-cli ortools-kur [--arsiv DOSYA]",
         dersdagilim::SURUM
     );
     ExitCode::from(2)
@@ -40,6 +43,7 @@ fn main() -> ExitCode {
         "kontrol" => kontrol_et(&args[1..]),
         "rapor" => rapor_yaz(&args[1..]),
         "ornek" => ornek_yaz(&args[1..]),
+        "ortools-kur" => ortools_kur(deger::<PathBuf>(&args, "--arsiv")),
         _ => return kullanim(),
     };
     match sonuc {
@@ -49,6 +53,28 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// OR-Tools yoksa indirip kurar; ilerlemeyi yüzde onluk adımlarla yazar.
+fn ortools_kur(arsiv: Option<PathBuf>) -> Result<(), String> {
+    if ortools::kurulu_mu() {
+        println!("OR-Tools {} hazır.", ortools::ORTOOLS_SURUMU);
+        return Ok(());
+    }
+    println!("OR-Tools {} kuruluyor ({} MB)...", ortools::ORTOOLS_SURUMU, ortools::indirme_boyutu_mb());
+    let mut son_onluk = 0;
+    ortools::kur(arsiv.as_deref(), &AtomicBool::new(false), |i| match i {
+        KurulumIlerleme::Indiriliyor { inen, toplam } => {
+            let onluk = inen * 10 / toplam;
+            if onluk > son_onluk {
+                son_onluk = onluk;
+                println!("  %{}", onluk * 10);
+            }
+        }
+        KurulumIlerleme::Aciliyor => println!("  Dosyalar açılıyor..."),
+    })?;
+    println!("OR-Tools kuruldu: {}", ortools::kurulum_klasoru()?.display());
+    Ok(())
 }
 
 fn dagit(args: &[String]) -> Result<(), String> {
@@ -76,6 +102,7 @@ fn dagit(args: &[String]) -> Result<(), String> {
         yerlesmisleri_sabitle: args.iter().any(|a| a == "--sabitle"),
         ..v
     };
+    ortools_kur(None)?;
     println!(
         "{} tanımlı ders, {} öğretmen, {} sınıf. Çözülüyor (en fazla {} sn)...",
         p.tanimli_dersler.len(),

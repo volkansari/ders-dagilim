@@ -8,12 +8,17 @@ use std::time::Instant;
 use eframe::egui;
 
 use super::*;
+use dersdagilim::cozucu::ortools::{self, KurulumIlerleme};
 use dersdagilim::cozucu::{self, CozucuAyarlari, CozumSonucu, Ilerleme};
 use dersdagilim::kontrol::{self, KontrolSonucu};
 use dersdagilim::rapor;
 
 #[derive(Default)]
 struct Paylasim {
+    /// OR-Tools kuruluyorsa son durumu; çözüm başlayınca `None` olur.
+    kurulum: Option<KurulumIlerleme>,
+    /// Kurulum bitip çözüm başladığında bir kez dolar.
+    cozum_basladi: Option<Instant>,
     ilerleme: Vec<Ilerleme>,
     sonuc: Option<Result<CozumSonucu, String>>,
 }
@@ -22,6 +27,7 @@ struct Is {
     durdur: Arc<AtomicBool>,
     paylasim: Arc<Mutex<Paylasim>>,
     baslangic: Instant,
+    kurulum: Option<KurulumIlerleme>,
     /// Çözüm başladığındaki tanımlı ders kimlikleri; sonuç uygulanırken
     /// programın bu arada değişmediği denetlenir.
     kimlikler: Vec<Id>,
@@ -81,13 +87,27 @@ impl DagitimDurumu {
         std::thread::Builder::new()
             .name("or-tools".into())
             .spawn(move || {
-                let p3 = p2.clone();
-                let ctx3 = ctx2.clone();
-                let sonuc = cozucu::coz(&kopya, &ayar, &d2, move |i| {
-                    if let Ok(mut s) = p3.lock() {
-                        s.ilerleme.push(i.clone());
+                let kurulum = if ortools::kurulu_mu() {
+                    Ok(())
+                } else {
+                    ortools::kur(None, &d2, |i| {
+                        if let Ok(mut s) = p2.lock() {
+                            s.kurulum = Some(i);
+                        }
+                        ctx2.request_repaint();
+                    })
+                };
+                let sonuc = kurulum.and_then(|_| {
+                    if let Ok(mut s) = p2.lock() {
+                        s.kurulum = None;
+                        s.cozum_basladi = Some(Instant::now());
                     }
-                    ctx3.request_repaint();
+                    cozucu::coz(&kopya, &ayar, &d2, |i| {
+                        if let Ok(mut s) = p2.lock() {
+                            s.ilerleme.push(i.clone());
+                        }
+                        ctx2.request_repaint();
+                    })
                 });
                 if let Ok(mut s) = p2.lock() {
                     s.sonuc = Some(sonuc);
@@ -99,6 +119,7 @@ impl DagitimDurumu {
             durdur,
             paylasim,
             baslangic: Instant::now(),
+            kurulum: None,
             kimlikler: p.tanimli_dersler.iter().map(|t| t.id).collect(),
         });
         self.sonuc = None;
@@ -115,16 +136,29 @@ impl Uygulama {
         // Arka plandaki işin durumunu al
         let mut biten: Option<Result<CozumSonucu, String>> = None;
         let mut kimlikler = Vec::new();
-        if let Some(is) = &d.is {
+        let mut kurulum_birakildi = false;
+        if let Some(is) = &mut d.is {
             if let Ok(mut s) = is.paylasim.lock() {
+                is.kurulum = s.kurulum;
+                if let Some(t) = s.cozum_basladi.take() {
+                    is.baslangic = t;
+                }
                 if let Some(i) = s.ilerleme.last() {
                     d.son_ilerleme = Some(i.clone());
                 }
                 s.ilerleme.clear();
                 biten = s.sonuc.take();
             }
+            // Ağ takılmış olsa bile kullanıcı beklemesin: kurulum sırasında
+            // durdurulursa iş bırakılır, iş parçacığı kendini temizleyip biter.
+            kurulum_birakildi =
+                biten.is_none() && is.kurulum.is_some() && is.durdur.load(Ordering::Relaxed);
             kimlikler = is.kimlikler.clone();
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
+        }
+        if kurulum_birakildi {
+            d.is = None;
+            d.hata = Some("OR-Tools kurulumu durduruldu.".into());
         }
         if let Some(sonuc) = biten {
             d.is = None;
@@ -248,6 +282,32 @@ impl Uygulama {
                 d.durdur();
             }
         });
+        if !calisiyor && !ortools::kurulu_mu() {
+            ui.weak(format!(
+                "Çözücü (Google OR-Tools) bu bilgisayarda kurulu değil. Dağıtımı başlattığınızda GitHub'dan \
+                 otomatik indirilip kurulur (bir kez, yaklaşık {} MB).",
+                ortools::indirme_boyutu_mb()
+            ));
+        }
+
+        if let Some(kurulum) = d.is.as_ref().and_then(|is| is.kurulum) {
+            match kurulum {
+                KurulumIlerleme::Indiriliyor { inen, toplam } => {
+                    ui.add(egui::ProgressBar::new(inen as f32 / toplam as f32).text(format!(
+                        "OR-Tools indiriliyor: {:.0} / {:.0} MB",
+                        inen as f64 / 1e6,
+                        toplam as f64 / 1e6
+                    )));
+                }
+                KurulumIlerleme::Aciliyor => {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label("OR-Tools kuruluyor…");
+                    });
+                }
+            }
+            return;
+        }
 
         if let Some(is) = &d.is {
             let gecen = is.baslangic.elapsed().as_secs_f64();
@@ -298,5 +358,31 @@ impl Uygulama {
                 ui.colored_label(YESIL, "Tüm dersler yerleşti.");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod testler {
+    use super::*;
+
+    /// Pencereyi ekransız çalıştırır: "Dağıtımı Başlat" ile aynı yoldan işi
+    /// başlatır; OR-Tools kurulu değilse otomatik kurulum da sınanmış olur.
+    #[test]
+    fn arayuzden_dagitim_sonucu_programa_uygular() {
+        let ctx = egui::Context::default();
+        let p = dersdagilim::ornek::ornek_program(4, 1);
+        let mut d = DagitimDurumu::yeni(&p, false);
+        d.ayar.sure_siniri_sn = 10.0;
+        d.baslat(&p, &ctx);
+        let mut u = Uygulama { program: Some(p), dagitim: Some(d), ..Default::default() };
+
+        let son = Instant::now() + std::time::Duration::from_secs(600);
+        while u.dagitim.as_ref().unwrap().calisiyor() {
+            assert!(Instant::now() < son, "dağıtım bitmedi");
+            let _ = ctx.run_ui(Default::default(), |ui| u.dagitim_penceresi(&ui.ctx().clone()));
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert_eq!(u.dagitim.as_ref().unwrap().hata, None);
+        assert!(u.program.as_ref().unwrap().tumu_yerlesmis());
     }
 }

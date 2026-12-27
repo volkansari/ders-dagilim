@@ -22,6 +22,7 @@
 
 pub mod kurucu;
 mod ffi;
+pub mod ortools;
 
 #[allow(clippy::all, missing_docs, rustdoc::all)]
 pub mod proto {

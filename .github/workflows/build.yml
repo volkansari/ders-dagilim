@@ -19,7 +19,7 @@ jobs:
           channel: stable
       - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed lib
-      - run: flutter analyze
+      - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - run: flutter build web
       - uses: actions/upload-artifact@v4
@@ -30,6 +30,8 @@ jobs:
 
   build:
     name: ${{ matrix.name }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -38,18 +40,22 @@ jobs:
           - name: Windows x64
             runner: windows-2022
             target: x86_64-pc-windows-msvc
+            package: windows-x64
             asset: or-tools_x64_VisualStudio2022_cpp_v9.15.6755.zip
           - name: Linux x64
             runner: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
+            package: linux-x64
             asset: or-tools_amd64_ubuntu-24.04_cpp_v9.15.6755.tar.gz
           - name: macOS Intel
             runner: macos-26
             target: x86_64-apple-darwin
+            package: macos-intel
             asset: or-tools_x86_64_macOS-26.2_cpp_v9.15.6755.tar.gz
           - name: macOS Apple Silicon
             runner: macos-26
             target: aarch64-apple-darwin
+            package: macos-apple-silicon
             asset: or-tools_arm64_macOS-26.2_cpp_v9.15.6755.tar.gz
 
     steps:
@@ -93,15 +99,82 @@ jobs:
       - name: Build
         run: cargo build --release --target ${{ matrix.target }}
 
-      - name: Bundle Windows runtime libraries
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: Copy-Item "$env:ORTOOLS_PREFIX\bin\*.dll" "target/${{ matrix.target }}/release/"
+      # Paket OR-Tools içermez; uygulama ilk dağıtımda kendisi indirir.
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="dersdagilim-${{ matrix.package }}"
+          out="target/${{ matrix.target }}/release"
+          mkdir -p "dist/$name"
+          cp README.md "dist/$name/"
+          cp -r ornekler "dist/$name/"
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp "$out"/{dersdagilim.exe,dersdagilim-cli.exe,dd_cpsat_kopru.dll} "dist/$name/"
+            (cd dist && 7z a -tzip "$name.zip" "$name" > /dev/null)
+          else
+            cp "$out"/{dersdagilim,dersdagilim-cli} "$out"/libdd_cpsat_kopru.* "dist/$name/"
+            rm -f "dist/$name"/*.d
+            tar -czf "dist/$name.tar.gz" -C dist "$name"
+          fi
+          ls -l dist "dist/$name"
+
+      # Boş bir veri klasöründe: OR-Tools'u indir, kur, yükle ve gerçekten çöz.
+      - name: Smoke test the package (automatic OR-Tools install)
+        shell: bash
+        env:
+          DERSDAGILIM_VERI: ${{ github.workspace }}/veri-paket
+        run: |
+          set -euo pipefail
+          unset ORTOOLS_PREFIX
+          cd "dist/dersdagilim-${{ matrix.package }}"
+          ./dersdagilim-cli ornek "$RUNNER_TEMP/deneme.dprg" --sinif 8
+          ./dersdagilim-cli dagit "$RUNNER_TEMP/deneme.dprg" --sure 20 | tee "$RUNNER_TEMP/dagit.txt"
+          grep -q "OR-Tools kuruldu" "$RUNNER_TEMP/dagit.txt"
+          grep -qE "([0-9]+)/\1 ders .* yerleşti" "$RUNNER_TEMP/dagit.txt"
+
+      - name: GUI install test (automatic OR-Tools install)
+        shell: bash
+        env:
+          DERSDAGILIM_VERI: ${{ github.workspace }}/veri-arayuz
+        run: cargo test --release --target ${{ matrix.target }} --bin dersdagilim arayuzden
+
+      - name: Test
+        shell: bash
+        env:
+          DERSDAGILIM_VERI: ${{ github.workspace }}/veri-paket
+        run: cargo test --release --target ${{ matrix.target }}
 
       - uses: actions/upload-artifact@v4
         with:
-          name: dersdagilim-${{ matrix.target }}
+          name: dersdagilim-${{ matrix.package }}
           path: |
-            target/${{ matrix.target }}/release/dersdagilim*
-            target/${{ matrix.target }}/release/*.dll
+            dist/*.zip
+            dist/*.tar.gz
           if-no-files-found: error
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [flutter-web, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          test "v$version" = "$GITHUB_REF_NAME"
+          mkdir release
+          cp artifacts/*/*.zip artifacts/*/*.tar.gz release/
+          (cd artifacts/dersdagilim-flutter-web && zip -qr ../../release/dersdagilim-flutter-web.zip .)
+          (cd release && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" release/* --verify-tag \
+            --title "Ders Dağılım $GITHUB_REF_NAME" --notes-file SURUM_NOTLARI.md

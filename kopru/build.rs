@@ -72,7 +72,6 @@ fn main() {
         .cpp(true)
         .file("cpp/dd_cpsat.cc")
         .include(onek.join("include"))
-        .define("OR_PROTO_DLL", Some(""))
         .define("NDEBUG", None)
         .warnings(false);
     if msvc {
@@ -81,6 +80,11 @@ fn main() {
             .flag("/EHsc")
             .flag("/bigobj")
             .flag("/utf-8")
+            // OR-Tools ve protobuf DLL'lerinin CMake dosyalarındaki kullanım
+            // tanımları; eksik olursa derlenir ama çalışırken çöker.
+            .define("OR_BUILD_DLL", None)
+            .define("OR_PROTO_DLL", Some("__declspec(dllimport)"))
+            .define("PROTOBUF_USE_DLLS", None)
             .define("NOMINMAX", None)
             .define("_USE_MATH_DEFINES", None);
         if lib_dizinleri(&onek)
@@ -90,7 +94,7 @@ fn main() {
             derleyici.define("ABSL_CONSUME_DLL", None);
         }
     } else {
-        derleyici.flag("-std=c++17").flag("-fwrapv");
+        derleyici.flag("-std=c++17").flag("-fwrapv").define("OR_PROTO_DLL", Some(""));
     }
     derleyici.compile("dd_cpsat");
 
@@ -152,11 +156,12 @@ fn main() {
         }
     }
 
-    // Çalışma zamanında paylaşımlı kütüphanelerin bulunabilmesi için RPATH.
-    if hedef_os == "linux" || hedef_os == "macos" {
-        for d in &dizinler {
-            println!("cargo:rustc-link-arg=-Wl,-rpath,{}", d.display());
-        }
+    // Köprü, çalışma zamanında OR-Tools kitaplıklarının yanına konur; bu yüzden
+    // bağımlılıkları kendi bulunduğu klasörde aranır (Windows'ta varsayılan).
+    if hedef_os == "linux" {
+        println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN");
+    } else if hedef_os == "macos" {
+        println!("cargo:rustc-link-arg=-Wl,-rpath,@loader_path");
     }
     if hedef_os == "linux" {
         println!("cargo:rustc-link-lib=dylib=stdc++");

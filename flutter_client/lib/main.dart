@@ -36,8 +36,7 @@ class BridgePage extends StatefulWidget {
 }
 
 class _BridgePageState extends State<BridgePage> {
-  final _apiController =
-      TextEditingController(text: 'http://127.0.0.1:41731');
+  final _apiController = TextEditingController(text: 'http://127.0.0.1:41731');
   final _codeController = TextEditingController();
   String? _token;
   String? _message;
@@ -55,8 +54,7 @@ class _BridgePageState extends State<BridgePage> {
       const Duration(seconds: 2),
       (_) => unawaited(_refresh()),
     );
-    WidgetsBinding.instance
-        .addPostFrameCallback((_) => unawaited(_refresh()));
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_refresh()));
   }
 
   Uri get _api => Uri.parse(_apiController.text.trim());
@@ -70,7 +68,9 @@ class _BridgePageState extends State<BridgePage> {
     try {
       final response = await http.get(_api.resolve('/api/status'));
       if (response.statusCode != 200) {
-        throw Exception('Masaüstü uygulaması yanıt vermedi (${response.statusCode}).');
+        throw Exception(
+          'Masaüstü uygulaması yanıt vermedi (${response.statusCode}).',
+        );
       }
       final status = jsonDecode(response.body) as Map<String, dynamic>;
       if (!mounted) return;
@@ -87,8 +87,10 @@ class _BridgePageState extends State<BridgePage> {
       });
     } catch (error) {
       if (!mounted) return;
-      setState(() => _message =
-          'Masaüstü köprüsüne ulaşılamadı. Uygulamada Web Köprüsü açık mı?\n$error');
+      setState(
+        () => _message =
+            'Masaüstü köprüsüne ulaşılamadı. Uygulamada Web Köprüsü açık mı?\n$error',
+      );
     }
   }
 
@@ -144,8 +146,10 @@ class _BridgePageState extends State<BridgePage> {
         throw Exception(result['error'] ?? 'Program gönderilemedi.');
       }
       if (!mounted) return;
-      setState(() => _message =
-          'Program masaüstüne gönderildi. İçe aktarmayı masaüstü uygulamasında onaylayın.');
+      setState(
+        () => _message =
+            'Program masaüstüne gönderildi. İçe aktarmayı masaüstü uygulamasında onaylayın.',
+      );
       await _refresh();
     } catch (error) {
       if (mounted) setState(() => _message = 'Program gönderilemedi: $error');
@@ -276,20 +280,26 @@ class _BridgePageState extends State<BridgePage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Senkronizasyon', style: theme.textTheme.titleMedium),
+                      Text(
+                        'Senkronizasyon',
+                        style: theme.textTheme.titleMedium,
+                      ),
                       const SizedBox(height: 8),
                       Text(_paired ? 'Eşleştirildi' : 'Eşleştirme bekleniyor'),
-                      Text(_syncEnabled
-                          ? 'Masaüstü uygulamasında izin açık'
-                          : 'Senkronizasyon için masaüstü uygulamasında izin verin'),
+                      Text(
+                        _syncEnabled
+                            ? 'Masaüstü uygulamasında izin açık'
+                            : 'Senkronizasyon için masaüstü uygulamasında izin verin',
+                      ),
                       const SizedBox(height: 12),
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
                         children: [
                           FilledButton.tonalIcon(
-                            onPressed:
-                                _busy || !_paired || !_syncEnabled ? null : _sendProgram,
+                            onPressed: _busy || !_paired || !_syncEnabled
+                                ? null
+                                : _sendProgram,
                             icon: const Icon(Icons.upload_file),
                             label: const Text('Programı masaüstüne gönder'),
                           ),
