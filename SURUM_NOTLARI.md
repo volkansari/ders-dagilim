@@ -2,7 +2,7 @@
 
 - **OR-Tools otomatik kurulur.** Uygulama artık OR-Tools olmadan açılır. İlk otomatik dağıtımda OR-Tools 9.15'i Google'ın GitHub sayfasından indirir (45–90 MB), SHA-256 özetini doğrular ve kullanıcının veri klasörüne kurar. Yönetici yetkisi gerekmez.
 - İnternete kapalı bilgisayarlar için: `dersdagilim-cli ortools-kur --arsiv <dosya>`.
-- **Windows'ta dağıtım başlarken çökme giderildi.**
+- **Windows'ta dağıtım başlarken çökme giderildi.** "Durdur" düğmesi de artık Windows'ta aramayı kesiyor.
 - Flutter Web istemcisi pakete eklendi.
 
 ## Paketler (yalnızca 64-bit)

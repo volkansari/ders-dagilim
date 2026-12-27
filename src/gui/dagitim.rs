@@ -365,10 +365,21 @@ impl Uygulama {
 mod testler {
     use super::*;
 
+    /// Köprü uygulamanın yanında aranır; test ikilisi ise `target/<profil>/`
+    /// altında daha derindedir. Köprüyü pakette olduğu gibi yanına kopyalar.
+    fn kopruyu_yanina_koy() {
+        let exe = std::env::current_exe().unwrap();
+        let ad = format!("{}dd_cpsat_kopru{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX);
+        let kaynak = exe.ancestors().skip(2).map(|k| k.join(&ad)).find(|y| y.is_file());
+        let kaynak = kaynak.expect("önce `cargo build --release` ile köprü derlenmeli");
+        std::fs::copy(kaynak, exe.with_file_name(&ad)).unwrap();
+    }
+
     /// Pencereyi ekransız çalıştırır: "Dağıtımı Başlat" ile aynı yoldan işi
     /// başlatır; OR-Tools kurulu değilse otomatik kurulum da sınanmış olur.
     #[test]
     fn arayuzden_dagitim_sonucu_programa_uygular() {
+        kopruyu_yanina_koy();
         let ctx = egui::Context::default();
         let p = dersdagilim::ornek::ornek_program(4, 1);
         let mut d = DagitimDurumu::yeni(&p, false);

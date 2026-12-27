@@ -3,7 +3,7 @@
 // Modelin tamamı Rust tarafında kurulur ve protobuf (CpModelProto) olarak
 // buraya gönderilir. Bu dosya yalnızca üç işi yapar:
 //   1. Modeli ve parametreleri çözer (parse),
-//   2. Rust'taki AtomicBool'u "dış durdurma bayrağı" olarak çözücüye bağlar,
+//   2. Rust'taki AtomicBool'u izler ve true olunca aramayı durdurur,
 //   3. Bulunan her yeni çözümü serileştirip Rust geri çağrısına iletir.
 //
 // C ABI kullanıldığı için Rust tarafında ek bir bağ (binding) üreticisine
@@ -18,14 +18,35 @@
 #include <thread>
 
 #include "ortools/sat/cp_model.pb.h"
-#include "ortools/sat/cp_model_solver.h"
-#include "ortools/sat/model.h"
 #include "ortools/sat/sat_parameters.pb.h"
-#include "ortools/util/time_limit.h"
+#include "ortools/sat/swig_helper.h"
 
 namespace sat = operations_research::sat;
 
+extern "C" {
+// Her yeni (daha iyi) çözümde çağrılır. `veri` serileştirilmiş CpSolverResponse'tur
+// ve yalnızca çağrı süresince geçerlidir.
+typedef void (*dd_cozum_geri_cagrisi)(void* kullanici, const unsigned char* veri, size_t uzunluk);
+}
+
 namespace {
+
+class CozumBildirici : public sat::SolutionCallback {
+ public:
+  CozumBildirici(dd_cozum_geri_cagrisi geri_cagri, void* kullanici)
+      : geri_cagri_(geri_cagri), kullanici_(kullanici) {}
+
+  void OnSolutionCallback() const override {
+    if (geri_cagri_ == nullptr) return;
+    std::string seri;
+    Response().SerializeToString(&seri);
+    geri_cagri_(kullanici_, reinterpret_cast<const unsigned char*>(seri.data()), seri.size());
+  }
+
+ private:
+  dd_cozum_geri_cagrisi geri_cagri_;
+  void* kullanici_;
+};
 
 unsigned char* kopyala(const std::string& veri, size_t* uzunluk) {
   *uzunluk = veri.size();
@@ -39,10 +60,6 @@ unsigned char* kopyala(const std::string& veri, size_t* uzunluk) {
 }  // namespace
 
 extern "C" {
-
-// Her yeni (daha iyi) çözümde çağrılır. `veri` serileştirilmiş CpSolverResponse'tur
-// ve yalnızca çağrı süresince geçerlidir.
-typedef void (*dd_cozum_geri_cagrisi)(void* kullanici, const unsigned char* veri, size_t uzunluk);
 
 // Modeli çözer. Dönen tampon serileştirilmiş CpSolverResponse'tur ve
 // dd_cpsat_birak ile serbest bırakılmalıdır. Hata durumunda nullptr döner.
@@ -66,20 +83,22 @@ unsigned char* dd_cpsat_coz(const unsigned char* model_tampon, size_t model_uzun
       return nullptr;
     }
 
-    sat::Model ortam;
-    ortam.Add(sat::NewSatParameters(parametreler));
+    // sat::Model'in şablon işlevleri (GetOrCreate vb.) burada kullanılmamalıdır:
+    // nesneleri, Windows'ta her DLL'de farklı olan bir statik adresle bulurlar ve
+    // buradan verilen durdurma bayrağı çözücüye hiç ulaşmaz. SolveWrapper'ın
+    // tüm kodu OR-Tools kitaplığının içindedir.
+    sat::SolveWrapper cozucu;
+    cozucu.SetParameters(parametreler);
+    CozumBildirici bildirici(geri_cagri, kullanici);
+    cozucu.AddSolutionCallback(bildirici);
 
-    // Çözücü, arama bitince kendisine verilen bayrağı da true yapabildiği için
-    // kullanıcının bayrağı doğrudan verilmez: yerel bir bayrak kullanılır ve
-    // küçük bir gözcü iş parçacığı kullanıcı bayrağını ona aktarır.
-    std::atomic<bool> yerel_durdur(false);
+    // Kullanıcının bayrağını izleyip aramayı durduran küçük gözcü.
     std::atomic<bool> bitti(false);
-    ortam.GetOrCreate<operations_research::TimeLimit>()->RegisterExternalBooleanAsLimit(&yerel_durdur);
     auto* kullanici_bayragi = reinterpret_cast<std::atomic<bool>*>(durdur);
     std::thread gozcu([&]() {
       while (!bitti.load()) {
         if (kullanici_bayragi != nullptr && kullanici_bayragi->load()) {
-          yerel_durdur.store(true);
+          cozucu.StopSearch();
           return;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -93,17 +112,8 @@ unsigned char* dd_cpsat_coz(const unsigned char* model_tampon, size_t model_uzun
         if (gozcu.joinable()) gozcu.join();
       }
     } bitir{bitti, gozcu};
-    if (geri_cagri != nullptr) {
-      ortam.Add(sat::NewFeasibleSolutionObserver(
-          [geri_cagri, kullanici](const sat::CpSolverResponse& yanit) {
-            std::string seri;
-            yanit.SerializeToString(&seri);
-            geri_cagri(kullanici, reinterpret_cast<const unsigned char*>(seri.data()),
-                       seri.size());
-          }));
-    }
 
-    const sat::CpSolverResponse yanit = sat::SolveCpModel(model, &ortam);
+    const sat::CpSolverResponse yanit = cozucu.Solve(model);
     std::string seri;
     yanit.SerializeToString(&seri);
     return kopyala(seri, cikti_uzunluk);
